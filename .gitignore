@@ -1,0 +1,7 @@
+shots/
+.DS_Store
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+publish.log
+.frame-*.html

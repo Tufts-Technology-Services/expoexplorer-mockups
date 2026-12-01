@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map – ExpoExplorer (mockup)</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  .map-layout { display: grid; grid-template-columns: 1fr 340px; gap: 1.25rem; align-items: start; }
+  #bigMap { height: min(68vh, 680px); min-height: 420px; }
+  .yearctl { display: flex; align-items: center; gap: 0.6rem; }
+  .yearctl input[type=range] { width: 220px; accent-color: var(--accent); }
+  .yearctl output { font-weight: 600; min-width: 6.5rem; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .play { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--ink); background: var(--surface); cursor: pointer; display: grid; place-items: center; }
+  .play[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .side { background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius-m); padding: 1rem; max-height: min(68vh, 680px); min-height: 420px; overflow: auto; }
+  .side h2 { font: 600 var(--s-24)/1.1 var(--cond); margin: 0 0 0.25rem; }
+  .side .sub { color: var(--ink-2); font-size: var(--s-13); margin: 0 0 1rem; }
+  .side ol { list-style: none; margin: 0; padding: 0; }
+  .side li a { display: grid; grid-template-columns: 64px 1fr; gap: 0.6rem; padding: 0.5rem 0; border-top: 1px solid var(--rule); text-decoration: none; color: var(--ink); font-size: var(--s-13); line-height: 1.3; }
+  .side li a:hover b { text-decoration: underline; }
+  .side li img { width: 64px; height: 48px; object-fit: contain; background: var(--land); border-radius: 2px; }
+  .side li b { font-weight: 600; display: block; }
+  .side li span { color: var(--ink-2); }
+  .ranked { width: 100%; border-collapse: collapse; font-size: var(--s-13); }
+  .ranked td { padding: 0.3rem 0; border-top: 1px solid var(--rule); }
+  .ranked td.n { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  .ranked button { all: unset; cursor: pointer; color: var(--accent); }
+  .ranked button:hover { text-decoration: underline; }
+  .aside-note { font-size: var(--s-12); color: var(--ink-2); margin-top: 1rem; }
+  @media (max-width: 960px) { .map-layout { grid-template-columns: 1fr; } .side { max-height: none; } }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="page-head">
+    <h1>Where Tufts students map</h1>
+    <p>Each poster is linked to the places it studies. Countries are shaded by the number of posters about them; cities, sites, states and provinces appear as circles. Choose a place to see its posters.</p>
+  </div>
+  <div class="controls" aria-label="Map controls">
+    <div class="segmented" role="group" aria-label="Zoom to" id="presets"></div>
+    <div class="yearctl">
+      <button class="play" type="button" id="play" aria-pressed="false" aria-label="Play through the years">▶</button>
+      <input type="range" id="year" min="0" aria-label="Academic year">
+      <output id="yearOut" for="year"></output>
+      <button class="linkish" type="button" id="allYears">All years</button>
+    </div>
+    <label class="control">Topic <select class="plain" id="topic"><option value="">All topics</option></select></label>
+  </div>
+  <div class="map-layout">
+    <div>
+      <div id="bigMap" role="region" aria-label="Map of posters by place"></div>
+      <div id="legend"></div>
+    </div>
+    <aside class="side" id="side" aria-live="polite"></aside>
+  </div>
+</main>
+<script src="data.js"></script>
+<script src="countries.js"></script>
+<script src="common.js"></script>
+<script src="map.js"></script>
+<script>
+(function () {
+  const { E, years, fmt, esc, searchUrl, semYear } = X;
+  X.header("map");
+  const state = { yi: null, topic: "", sel: null };
+  const yr = document.getElementById("year");
+  yr.max = years.length - 1; yr.value = years.length - 1;
+  const topics = [...X.countBy(E.posters, "top").entries()].sort((a, b) => b[1] - a[1]);
+  document.getElementById("topic").innerHTML += topics.map(([t, n]) => `<option value="${esc(t)}">${esc(t)} (${fmt(n)})</option>`).join("");
+  document.getElementById("legend").innerHTML = MapKit.legendHtml();
+
+  const map = new MapKit.TileMap(document.getElementById("bigMap"), { ...MapKit.PRESETS.world, onSelect: s => { state.sel = s; side(); }, onView: markPreset });
+  const presetHost = document.getElementById("presets");
+  presetHost.innerHTML = Object.entries(MapKit.PRESETS).map(([k, p]) => `<button type="button" data-k="${k}">${p.label}</button>`).join("");
+  presetHost.querySelectorAll("button").forEach(b => b.onclick = () => { const p = MapKit.PRESETS[b.dataset.k]; map.setView(p.center, p.zoom); });
+  function markPreset() {
+    presetHost.querySelectorAll("button").forEach(b => { const p = MapKit.PRESETS[b.dataset.k];
+      b.setAttribute("aria-pressed", p.zoom === map.z && Math.abs(p.center[0] - map.c[0]) < 0.01 && Math.abs(p.center[1] - map.c[1]) < 0.01); });
+  }
+
+  function current() {
+    return E.posters.filter(p => (state.yi == null || p.y === years[state.yi]) && (!state.topic || p.top.includes(state.topic)));
+  }
+
+  function item(p) {
+    return `<li><a href="poster.html?id=${p.id}"><img loading="lazy" src="${esc(p.th)}" alt=""><div><b>${esc(p.t)}</b><span>${esc(semYear(p))}</span></div></a></li>`;
+  }
+
+  function side() {
+    const posters = current(), el = document.getElementById("side");
+    const scope = `${state.yi == null ? "all years" : years[state.yi]}${state.topic ? ", " + state.topic : ""}`;
+    if (state.sel) {
+      const s = state.sel;
+      const list = s.kind === "place" ? posters.filter(p => p.pl.includes(s.gid)) : posters.filter(p => p.pl.some(g => (E.places[g] || {}).cc === s.cc));
+      const params = s.kind === "place" ? { place: s.gid } : { country: s.name };
+      if (state.topic) params.topic = state.topic;
+      if (state.yi != null) { params.from = years[state.yi]; params.to = years[state.yi]; }
+      el.innerHTML = `<button class="linkish" type="button" id="clearSel">All places</button>
+        <h2>${esc(s.name)}</h2><p class="sub">${fmt(list.length)} poster${list.length === 1 ? "" : "s"}, ${esc(scope)}. <a href="${searchUrl(params)}">Open in search</a></p>
+        <ol>${list.slice(0, 40).map(item).join("")}</ol>
+        ${list.length > 40 ? `<p class="aside-note"><a href="${searchUrl(params)}">See all ${fmt(list.length)} in search</a></p>` : ""}`;
+      document.getElementById("clearSel").onclick = () => { state.sel = null; map.selected = null; map.render(); side(); };
+      return;
+    }
+    const agg = MapKit.aggregate(posters);
+    const ranked = [...agg.byPlace.entries()].map(([g, n]) => ({ g, n, pl: E.places[g] })).sort((a, b) => b.n - a.n).slice(0, 12);
+    el.innerHTML = `<h2>${fmt(posters.length)} posters</h2><p class="sub">${esc(scope)[0].toUpperCase() + esc(scope).slice(1)}, about places in ${fmt(agg.byCountry.size)} countries.</p>
+      <table class="ranked"><caption class="visually-hidden">Places with the most posters</caption>
+      <tbody>${ranked.map(r => `<tr><td><button type="button" data-g="${r.g}">${esc(r.pl.name)}</button></td><td class="n">${fmt(r.n)}</td></tr>`).join("")}</tbody></table>
+      <p class="aside-note">${fmt(agg.regionOnly)} posters are about a continent or a wider region only, so they aren't drawn.</p>`;
+    el.querySelectorAll("button[data-g]").forEach(b => b.onclick = () => {
+      const pl = E.places[b.dataset.g]; state.sel = { kind: "place", gid: b.dataset.g, name: pl.name };
+      map.selected = b.dataset.g;
+      const c = [(pl.bbox[0] + pl.bbox[2]) / 2, (pl.bbox[1] + pl.bbox[3]) / 2];
+      map.setView(c, Math.max(map.z, pl.prec === "state" ? 5 : 8)); side();
+    });
+  }
+
+  function update() {
+    document.getElementById("yearOut").textContent = state.yi == null ? "All years" : years[state.yi] + (years[state.yi] === X.CURRENT_YEAR ? " so far" : "");
+    map.setData(current()); side(); markPreset();
+  }
+  yr.oninput = () => { state.yi = +yr.value; update(); };
+  document.getElementById("allYears").onclick = () => { state.yi = null; yr.value = years.length - 1; stop(); update(); };
+  document.getElementById("topic").onchange = e => { state.topic = e.target.value; update(); };
+  let timer = null;
+  const playBtn = document.getElementById("play");
+  function stop() { clearInterval(timer); timer = null; playBtn.setAttribute("aria-pressed", "false"); playBtn.textContent = "▶"; playBtn.setAttribute("aria-label", "Play through the years"); }
+  playBtn.onclick = () => {
+    if (timer) return stop();
+    playBtn.setAttribute("aria-pressed", "true"); playBtn.textContent = "❚❚"; playBtn.setAttribute("aria-label", "Pause");
+    state.yi = state.yi == null || state.yi >= years.length - 2 ? 0 : state.yi + 1;
+    yr.value = state.yi; update();
+    timer = setInterval(() => { if (state.yi >= years.length - 2) return stop(); state.yi++; yr.value = state.yi; update(); }, 1100);
+  };
+  update();
+  const fromHash = MapKit.PRESETS[location.hash.slice(1)];
+  if (fromHash) requestAnimationFrame(() => map.setView(fromHash.center, fromHash.zoom));
+})();
+</script>
+</body>
+</html>

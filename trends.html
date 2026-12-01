@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trends – ExpoExplorer (mockup)</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  .multiples { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1.5rem 1.75rem; list-style: none; margin: 0; padding: 0; }
+  .mult h3 { font-size: var(--s-15); font-weight: 600; margin: 0; line-height: 1.25; }
+  .mult .delta { font-size: var(--s-13); color: var(--ink-2); margin: 0.1rem 0 0.25rem; }
+  .mult .delta b { font-weight: 600; color: var(--ink); }
+  .mult svg { display: block; width: 100%; height: 110px; overflow: visible; cursor: pointer; }
+  .mult svg text { font-size: 11px; fill: var(--ink-2); font-family: var(--sans); }
+  .mult svg text.end { fill: var(--ink); font-weight: 600; font-size: 12px; }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="page-head">
+    <h1>How the Expo has changed</h1>
+    <p id="lede"></p>
+  </div>
+  <div class="controls">
+    <div class="control">Split by <div class="segmented" role="group" aria-label="Split by" id="dim">
+      <button type="button" data-v="top">Topics</button><button type="button" data-v="met">Methods</button></div></div>
+    <div class="control">Show <div class="segmented" role="group" aria-label="Measure" id="measure">
+      <button type="button" data-v="share">Share of each year</button><button type="button" data-v="count">Number of posters</button></div></div>
+    <label class="control">Order <select class="plain" id="order">
+      <option value="change">Biggest rise first</option><option value="fall">Biggest fall first</option><option value="total">Most posters first</option><option value="az">A–Z</option></select></label>
+    <button class="btn" type="button" id="tableBtn" style="margin-left:auto">Show as table</button>
+  </div>
+  <section class="panel">
+    <ul class="multiples" id="chart"></ul>
+    <div id="table" class="table-wrap" hidden></div>
+    <div class="chart-foot"><span id="foot"></span><span>Select a year in any panel to open those posters in search.</span></div>
+  </section>
+</main>
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  const { E, fullYears, CURRENT_YEAR, fmt, esc, svgEl, searchUrl, shortYear } = X;
+  X.header("trends");
+  const st = { dim: location.hash === "#methods" ? "met" : "top", measure: "share", order: "change" };
+  const YRS = fullYears;
+  const perYear = new Map(YRS.map(y => [y, E.posters.filter(p => p.y === y).length]));
+  const early = YRS.slice(5, 8), late = YRS.slice(-3);      // 2011–14 vs the last three full years
+  const label = { top: "topic", met: "method" };
+  document.getElementById("lede").textContent =
+    `The share of each year's posters that cover each topic or use each method, ${YRS[0].slice(0, 4)} to ${YRS[YRS.length - 1].slice(5)}. Panels share one scale, so heights compare directly. A poster with several topics counts toward each.`;
+  document.getElementById("foot").textContent = `${CURRENT_YEAR} is left out because the year is still in progress. Change compares ${early[0].slice(0, 4)}–${early[2].slice(7)} with ${late[0].slice(0, 4)}–${late[2].slice(7)}.`;
+
+  function series() {
+    const cats = new Map();
+    for (const p of E.posters) {
+      if (!perYear.has(p.y)) continue;
+      for (const v of p[st.dim]) {
+        if (X.JUNK[st.dim] && X.JUNK[st.dim].has(v)) continue;
+        if (!cats.has(v)) cats.set(v, new Map(YRS.map(y => [y, 0])));
+        cats.get(v).set(p.y, cats.get(v).get(p.y) + 1);
+      }
+    }
+    return [...cats.entries()].map(([name, m]) => {
+      const vals = YRS.map(y => st.measure === "share" ? m.get(y) / perYear.get(y) : m.get(y));
+      const avg = ys => ys.reduce((s, y) => s + m.get(y) / perYear.get(y), 0) / ys.length;
+      const total = [...m.values()].reduce((a, b) => a + b, 0);
+      return { name, counts: m, vals, total, change: avg(late) - avg(early), lateShare: avg(late) };
+    });
+  }
+
+  let hoverI = null;
+  function render() {
+    for (const [id, key] of [["dim", "dim"], ["measure", "measure"]])
+      document.querySelectorAll(`#${id} button`).forEach(b => b.setAttribute("aria-pressed", b.dataset.v === st[key]));
+    let S = series();
+    const sorters = { change: (a, b) => b.change - a.change, fall: (a, b) => a.change - b.change, total: (a, b) => b.total - a.total, az: (a, b) => a.name.localeCompare(b.name) };
+    S.sort(sorters[st.order]);
+    const max = Math.max(...S.flatMap(s => s.vals));
+    const yMax = st.measure === "share" ? Math.ceil(max * 10) / 10 : Math.ceil(max / 20) * 20;
+    const host = document.getElementById("chart");
+    host.innerHTML = "";
+    const W = 260, H = 110, padB = 16, padT = 6, padR = 34;
+    const x = i => i / (YRS.length - 1) * (W - padR);
+    const y = v => padT + (1 - v / yMax) * (H - padB - padT);
+    const fmtV = v => st.measure === "share" ? Math.round(v * 100) + "%" : fmt(v);
+    const marks = [];
+    for (const s of S) {
+      const li = document.createElement("li");
+      li.className = "mult";
+      const pts = (s.change * 100).toFixed(0);
+      const ap = Math.abs(pts);
+      li.innerHTML = `<h3>${esc(s.name)}</h3><p class="delta">${ap < 1 ? "About the same" : `<b>${pts > 0 ? "Up" : "Down"} ${ap} point${ap == 1 ? "" : "s"}</b>`} since ${early[0].slice(0, 4)}–${early[2].slice(7)}</p>`;
+      const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${s.name}: ${fmtV(s.vals[0])} in ${YRS[0]}, ${fmtV(s.vals[s.vals.length - 1])} in ${YRS[YRS.length - 1]}` });
+      // grid: baseline + top line
+      svgEl("line", { x1: 0, x2: W - padR, y1: y(0), y2: y(0), stroke: "#c2c2c2", "stroke-width": 1 }, svg);
+      svgEl("line", { x1: 0, x2: W - padR, y1: y(yMax / 2), y2: y(yMax / 2), stroke: "#e7e7e7", "stroke-width": 1 }, svg);
+      const line = s.vals.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join("");
+      svgEl("path", { d: line + `L${x(YRS.length - 1)} ${y(0)}L0 ${y(0)}Z`, fill: "#257de0", "fill-opacity": 0.1 }, svg);
+      svgEl("path", { d: line, fill: "none", stroke: "#257de0", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+      const last = s.vals.length - 1;
+      svgEl("circle", { cx: x(last), cy: y(s.vals[last]), r: 4, fill: "#257de0", stroke: "#fff", "stroke-width": 2 }, svg);
+      const endT = svgEl("text", { x: x(last) + 7, y: y(s.vals[last]) + 4, class: "end" }, svg); endT.textContent = fmtV(s.vals[last]);
+      const t0 = svgEl("text", { x: 0, y: H - 2 }, svg); t0.textContent = YRS[0].slice(0, 4);
+      const t1 = svgEl("text", { x: W - padR, y: H - 2, "text-anchor": "end" }, svg); t1.textContent = YRS[last].slice(5);
+      const yl = svgEl("text", { x: 0, y: y(yMax / 2) - 3 }, svg); yl.textContent = fmtV(yMax / 2);
+      const cross = svgEl("line", { y1: padT, y2: y(0), stroke: "#17324d", "stroke-width": 1, visibility: "hidden" }, svg);
+      const dot = svgEl("circle", { r: 4, fill: "#17324d", stroke: "#fff", "stroke-width": 2, visibility: "hidden" }, svg);
+      marks.push({ s, cross, dot });
+      const hit = svgEl("rect", { x: -4, y: 0, width: W - padR + 8, height: H, fill: "transparent" }, svg);
+      const idx = e => { const r = svg.getBoundingClientRect(); return Math.max(0, Math.min(last, Math.round((e.clientX - r.left) / r.width * W / (W - padR) * last))); };
+      hit.addEventListener("mousemove", e => {
+        hoverI = idx(e); sync();
+        const yv = YRS[hoverI];
+        X.tip(`<b>${esc(s.name)}</b>, ${yv}<br>${fmt(s.counts.get(yv))} of ${fmt(perYear.get(yv))} posters (${Math.round(s.counts.get(yv) / perYear.get(yv) * 100)}%)`, e);
+      });
+      hit.addEventListener("mouseleave", () => { hoverI = null; sync(); X.tip(null); });
+      hit.addEventListener("click", e => { const yv = YRS[idx(e)]; location.href = searchUrl({ [st.dim === "top" ? "topic" : "method"]: s.name, from: yv, to: yv }); });
+      li.append(svg);
+      host.append(li);
+    }
+    function sync() {
+      for (const m of marks) {
+        const vis = hoverI == null ? "hidden" : "visible";
+        m.cross.setAttribute("visibility", vis); m.dot.setAttribute("visibility", vis);
+        if (hoverI != null) { m.cross.setAttribute("x1", x(hoverI)); m.cross.setAttribute("x2", x(hoverI)); m.dot.setAttribute("cx", x(hoverI)); m.dot.setAttribute("cy", y(m.s.vals[hoverI])); }
+      }
+    }
+    if (!document.getElementById("table").hidden) document.getElementById("table").innerHTML = table();
+  }
+
+  function table() {
+    const S = series().sort((a, b) => b.total - a.total);
+    const cell = (s, y) => st.measure === "share" ? Math.round(s.counts.get(y) / perYear.get(y) * 100) + "%" : fmt(s.counts.get(y));
+    return `<table class="data"><caption class="visually-hidden">Posters per ${label[st.dim]} and academic year</caption>
+      <thead><tr><th>${label[st.dim][0].toUpperCase() + label[st.dim].slice(1)}</th>${YRS.map(y => `<th class="n">${shortYear(y)}</th>`).join("")}</tr></thead>
+      <tbody>${S.map(s => `<tr><th scope="row">${esc(s.name)}</th>${YRS.map(y => `<td class="n">${cell(s, y)}</td>`).join("")}</tr>`).join("")}
+      <tr><th scope="row">All posters</th>${YRS.map(y => `<td class="n">${fmt(perYear.get(y))}</td>`).join("")}</tr></tbody></table>`;
+  }
+
+  document.querySelectorAll("#dim button").forEach(b => b.onclick = () => { st.dim = b.dataset.v; render(); });
+  document.querySelectorAll("#measure button").forEach(b => b.onclick = () => { st.measure = b.dataset.v; render(); });
+  document.getElementById("order").onchange = e => { st.order = e.target.value; render(); };
+  X.tableToggle(document.getElementById("tableBtn"), document.getElementById("chart"), document.getElementById("table"), table);
+  render();
+})();
+</script>
+</body>
+</html>

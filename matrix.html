@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Topics and methods – ExpoExplorer (mockup)</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  #chart { overflow-x: auto; }
+  #chart svg { display: block; }
+  #chart text { font-family: var(--sans); font-size: 12px; fill: var(--ink); }
+  #chart text.muted { fill: var(--ink-2); }
+  #chart text.hl { font-weight: 700; }
+  .cell { cursor: pointer; }
+  .cell:hover { stroke: #17324d; stroke-width: 2; }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="page-head">
+    <h1>Which methods go with which topics</h1>
+    <p id="lede"></p>
+  </div>
+  <div class="controls">
+    <div class="control">Show <div class="segmented" role="group" aria-label="Measure" id="measure">
+      <button type="button" data-v="lift">More or less than expected</button><button type="button" data-v="count">Number of posters</button></div></div>
+    <label class="control">Order rows <select class="plain" id="order">
+      <option value="group">Group similar topics</option><option value="total">Most posters first</option><option value="az">A–Z</option></select></label>
+    <button class="btn" type="button" id="tableBtn" style="margin-left:auto">Show as table</button>
+  </div>
+  <section class="panel">
+    <ul class="legend" id="legend"></ul>
+    <div id="chart"></div>
+    <div id="table" class="table-wrap" hidden></div>
+    <div class="chart-foot"><span id="foot"></span><span>Select a cell to open those posters in search.</span></div>
+  </section>
+</main>
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  const { E, fmt, esc, svgEl, searchUrl } = X;
+  X.header("matrix");
+  const st = { measure: "lift", order: "group" };
+  const P = E.posters.filter(p => p.top.length && p.met.some(m => !X.JUNK.met.has(m)));
+  const N = P.length;
+  const cnt = new Map(), rowT = new Map(), colT = new Map();
+  for (const p of P) {
+    const M = p.met.filter(m => !X.JUNK.met.has(m));
+    for (const t of p.top) rowT.set(t, (rowT.get(t) || 0) + 1);
+    for (const m of M) colT.set(m, (colT.get(m) || 0) + 1);
+    for (const t of p.top) for (const m of M) cnt.set(t + "|" + m, (cnt.get(t + "|" + m) || 0) + 1);
+  }
+  const cols = [...colT.entries()].sort((a, b) => b[1] - a[1]).map(d => d[0]);
+  const obs = (t, m) => cnt.get(t + "|" + m) || 0;
+  const exp = (t, m) => rowT.get(t) * colT.get(m) / N;
+  const lift = (t, m) => obs(t, m) / exp(t, m);
+  document.getElementById("lede").textContent =
+    `${fmt(N)} posters list at least one topic and one method. "More or less than expected" compares each count with what the topic's and the method's overall popularity would predict, so a common method like Vulnerability or Risk Analysis doesn't dominate every row.`;
+
+  const SEQ = ["#e6f0fb", "#b6d5f8", "#84b9f3", "#519ced", "#2370cd", "#1757ac", "#0e3d7e"];
+  const SEQ_B = [1, 10, 25, 50, 100, 200, 400], SEQ_L = ["1–9", "10–24", "25–49", "50–99", "100–199", "200–399", "400+"];
+  const DIV = ["#c4541b", "#f19a6a", "#fbd5bf", "#eeeeee", "#c4dcf7", "#6aabf1", "#1757ac"];
+  const DIV_B = [0, 0.5, 0.75, 0.9, 1.1, 1.33, 2], DIV_L = ["Under half", "Half to ¾", "A bit less", "As expected", "A bit more", "⅓ more to double", "Double or more"];
+  const bin = (v, B) => { let i = 0; while (i + 1 < B.length && v >= B[i + 1]) i++; return i; };
+  const color = (t, m) => {
+    if (st.measure === "count") { const o = obs(t, m); return o ? SEQ[bin(o, SEQ_B)] : "#f4f6f8"; }
+    if (exp(t, m) < 5) return "url(#few)";
+    return DIV[bin(lift(t, m), DIV_B)];
+  };
+
+  function rowsOrder() {
+    const rows = [...rowT.keys()];
+    if (st.order === "az") return rows.sort((a, b) => a.localeCompare(b));
+    if (st.order === "total") return rows.sort((a, b) => rowT.get(b) - rowT.get(a));
+    // group: by the method each topic leans on most, in column order, then by strength
+    const lean = t => cols.reduce((best, m) => lift(t, m) > lift(t, best) ? m : best, cols[0]);
+    return rows.sort((a, b) => cols.indexOf(lean(a)) - cols.indexOf(lean(b)) || lift(b, lean(b)) - lift(a, lean(a)));
+  }
+
+  function render() {
+    document.querySelectorAll("#measure button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === st.measure));
+    const rows = rowsOrder();
+    const cw = 54, ch = 28, gap = 2, left = 300, topM = 150, barW = 90;
+    const W = left + cols.length * (cw + gap) + 16 + barW + 40, H = topM + rows.length * (ch + gap) + 10;
+    const svg = svgEl("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Matrix of topics by methods" });
+    svg.innerHTML = `<defs><pattern id="few" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#f7f8f9"/><line x1="0" y1="0" x2="0" y2="6" stroke="#d5dbe1" stroke-width="2"/></pattern></defs>`;
+    const colLabels = cols.map((m, j) => {
+      const x = left + j * (cw + gap) + cw / 2, y = topM - 8;
+      const t = svgEl("text", { x, y, transform: `rotate(-40 ${x} ${y})` }, svg);
+      t.innerHTML = `${esc(m)} <tspan class="muted">${fmt(colT.get(m))}</tspan>`;
+      return t;
+    });
+    const maxRow = Math.max(...rowT.values());
+    const barX = left + cols.length * (cw + gap) + 16;
+    const h = svgEl("text", { x: barX, y: topM - 8, class: "muted" }, svg); h.textContent = "Posters";
+    rows.forEach((t, i) => {
+      const y = topM + i * (ch + gap);
+      const rl = svgEl("text", { x: left - 10, y: y + ch / 2 + 4, "text-anchor": "end" }, svg); rl.textContent = t;
+      const bw = rowT.get(t) / maxRow * barW;
+      svgEl("path", { d: `M${barX} ${y + 9}h${Math.max(0, bw - 3)}q3 0 3 3v${ch - 24}q0 3 -3 3h-${Math.max(0, bw - 3)}Z`, fill: "#257de0" }, svg);
+      const bt = svgEl("text", { x: barX + bw + 5, y: y + ch / 2 + 4, class: "muted" }, svg); bt.textContent = fmt(rowT.get(t));
+      cols.forEach((m, j) => {
+        const x = left + j * (cw + gap);
+        const r = svgEl("rect", { x, y, width: cw, height: ch, rx: 3, fill: color(t, m), class: "cell", tabindex: -1 }, svg);
+        const o = obs(t, m), e = exp(t, m), L = lift(t, m);
+        r.addEventListener("mousemove", ev => {
+          rl.classList.add("hl"); colLabels[j].classList.add("hl");
+          X.tip(`<b>${esc(t)}</b><br>${esc(m)}<br>${fmt(o)} poster${o === 1 ? "" : "s"}; about ${fmt(e)} expected${e < 5 ? "" : `<br>${L >= 1 ? (L >= 1.05 ? L.toFixed(1) + "× as many as expected" : "About as expected") : Math.round(L * 100) + "% of what's expected"}`}${e < 5 ? '<br><span class="muted">Too few posters to compare</span>' : ""}`, ev);
+        });
+        r.addEventListener("mouseleave", () => { rl.classList.remove("hl"); colLabels[j].classList.remove("hl"); X.tip(null); });
+        r.addEventListener("click", () => { location.href = searchUrl({ topic: t, method: m }); });
+      });
+    });
+    document.getElementById("chart").replaceChildren(svg);
+    const leg = st.measure === "count"
+      ? `<li>Posters</li>` + SEQ.map((c, i) => `<li><span class="swatch" style="background:${c}"></span>${SEQ_L[i]}</li>`).join("") + `<li><span class="swatch" style="background:#f4f6f8;outline:1px solid #dde4ea"></span>None</li>`
+      : DIV.map((c, i) => `<li><span class="swatch" style="background:${c}"></span>${DIV_L[i]}</li>`).join("") +
+        `<li><svg width="12" height="12" aria-hidden="true"><defs><pattern id="fewL" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="#f7f8f9"/><line x1="0" y1="0" x2="0" y2="4" stroke="#c9d1d8" stroke-width="2"/></pattern></defs><rect width="12" height="12" rx="2" fill="url(#fewL)"/></svg>Too few to compare</li>`;
+    document.getElementById("legend").innerHTML = leg;
+    document.getElementById("foot").textContent = st.measure === "lift"
+      ? "Expected = topic posters × method posters ÷ all posters. Cells expecting fewer than 5 posters are hatched." : "Posters can have several topics and methods, so they appear in several cells.";
+    if (!document.getElementById("table").hidden) document.getElementById("table").innerHTML = table();
+  }
+
+  function table() {
+    const rows = rowsOrder();
+    const cell = (t, m) => st.measure === "count" ? fmt(obs(t, m)) : (exp(t, m) < 5 ? "–" : lift(t, m).toFixed(2) + "×");
+    return `<table class="data"><caption class="visually-hidden">Posters by topic and method</caption>
+      <thead><tr><th>Topic</th>${cols.map(m => `<th class="n">${esc(m)}</th>`).join("")}</tr></thead>
+      <tbody>${rows.map(t => `<tr><th scope="row">${esc(t)}</th>${cols.map(m => `<td class="n">${cell(t, m)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  }
+
+  document.querySelectorAll("#measure button").forEach(b => b.onclick = () => { st.measure = b.dataset.v; render(); });
+  document.getElementById("order").onchange = e => { st.order = e.target.value; render(); };
+  X.tableToggle(document.getElementById("tableBtn"), document.getElementById("chart"), document.getElementById("table"), table);
+  render();
+})();
+</script>
+</body>
+</html>

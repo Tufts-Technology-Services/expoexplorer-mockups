@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flows – ExpoExplorer (mockup)</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  #chart svg { display: block; width: 100%; height: auto; }
+  #chart text { font-family: var(--sans); font-size: 12px; fill: var(--ink); paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+  #chart text.n { fill: var(--ink-2); }
+  #chart text.col { font-size: 13px; font-weight: 600; stroke: none; }
+  .link { transition: fill-opacity 120ms; cursor: pointer; }
+  .node { cursor: pointer; }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="page-head">
+    <h1>From school to subject to method</h1>
+    <p>Which schools bring which subjects to the Expo, and which GIS methods students use on them. Band widths are posters. A poster with several topics or methods is split evenly among them, so every poster counts once.</p>
+  </div>
+  <div class="controls">
+    <label class="control">Years <select class="plain" id="years">
+      <option value="all">All years</option><option value="5">Last 5 full years</option><option value="early">2006–2016</option></select></label>
+    <label class="control"><input type="checkbox" id="hideSas"> Hide Arts and Sciences</label>
+    <button class="btn" type="button" id="tableBtn" style="margin-left:auto">Show as table</button>
+  </div>
+  <section class="panel">
+    <ul class="legend" id="legend"></ul>
+    <div id="chart"></div>
+    <div id="table" class="table-wrap" hidden></div>
+    <div class="chart-foot"><span id="foot"></span><span>Point at a school to follow its posters through. Select a node to open it in search.</span></div>
+  </section>
+</main>
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>
+(function () {
+  const { E, fullYears, fmt, esc, svgEl, searchUrl } = X;
+  X.header("flows");
+  const COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17"];
+  const OTHER = "#a3adb8", NONE = "#ccd3da";
+  const schoolTotals = [...X.countBy(E.posters, "sch").entries()].sort((a, b) => b[1] - a[1]);
+  const MAIN_SCHOOLS = schoolTotals.filter(([, n]) => n >= 100).map(([s]) => s).slice(0, 6);
+  const SHORT = { "School of Arts and Sciences": "Arts and Sciences", "The Fletcher School of Law and Diplomacy": "Fletcher", "School of Engineering": "Engineering",
+    "Friedman School of Nutrition Science and Policy": "Friedman (Nutrition)", "Cummings School of Veterinary Medicine": "Cummings (Veterinary)", "School of Medicine": "Medicine" };
+  const schoolColor = s => MAIN_SCHOOLS.includes(s) ? COLORS[MAIN_SCHOOLS.indexOf(s)] : s === "Not recorded" ? NONE : OTHER;
+  const st = { years: "all", hideSas: false };
+
+  function build() {
+    const yrs = st.years === "5" ? new Set(fullYears.slice(-5)) : st.years === "early" ? new Set(fullYears.filter(y => y < "2016")) : null;
+    const triples = new Map();
+    let posters = 0;
+    for (const p of E.posters) {
+      if (yrs && !yrs.has(p.y)) continue;
+      let S = [...new Set(p.sch.map(s => MAIN_SCHOOLS.includes(s) ? s : "Other schools"))];
+      if (!S.length) S = ["Not recorded"];
+      if (st.hideSas) S = S.filter(s => s !== MAIN_SCHOOLS[0]);
+      if (!S.length) continue;
+      posters++;
+      const T = p.top.length ? p.top : ["No topic listed"];
+      let M = p.met.filter(m => !X.JUNK.met.has(m));
+      if (!M.length) M = ["No method listed"];
+      const w = 1 / ((p.sch.length ? S.length : 1) * T.length * M.length);
+      for (const s of S) for (const t of T) for (const m of M) {
+        const k = s + "\u0000" + t + "\u0000" + m;
+        triples.set(k, (triples.get(k) || 0) + w);
+      }
+    }
+    return { triples: [...triples.entries()].map(([k, w]) => { const [s, t, m] = k.split("\u0000"); return { s, t, m, w }; }), posters };
+  }
+
+  function render() {
+    const { triples, posters } = build();
+    const total = (key, v) => triples.reduce((a, d) => a + (d[key] === v ? d.w : 0), 0);
+    const tail = v => /^(Other|Not recorded|No )/.test(v);
+    const order = key => [...new Set(triples.map(d => d[key]))].map(v => ({ v, n: total(key, v) }))
+      .sort((a, b) => (tail(a.v) - tail(b.v)) || b.n - a.n);
+    const cols = [order("s"), order("t"), order("m")];
+    const W = 1180, H = 760, top = 28, padN = 6, nodeW = 12;
+    const xs = [250, (W - nodeW) / 2, W - 250 - nodeW];
+    const scale = Math.min(...cols.map(c => (H - top - padN * (c.length - 1)) / c.reduce((a, d) => a + d.n, 0)));
+    const nodes = {};
+    cols.forEach((c, ci) => {
+      const used = c.reduce((a, d) => a + d.n, 0) * scale + padN * (c.length - 1);
+      let y = top + (H - top - used) / 2;
+      for (const d of c) { nodes[ci + ":" + d.v] = { ...d, ci, x: xs[ci], y, h: d.n * scale, inY: y, outY: y }; y += d.n * scale + padN; }
+    });
+    const idx = (ci, v) => cols[ci].findIndex(d => d.v === v);
+    const sIdx = s => idx(0, s);
+
+    // Stage 1: school -> topic. Stage 2: topic -> method, still coloured by school.
+    const l1 = new Map();
+    for (const d of triples) { const k = d.s + "\u0000" + d.t; l1.set(k, (l1.get(k) || 0) + d.w); }
+    const links1 = [...l1.entries()].map(([k, w]) => { const [s, t] = k.split("\u0000"); return { s, t, w }; })
+      .sort((a, b) => idx(1, a.t) - idx(1, b.t) || sIdx(a.s) - sIdx(b.s));
+    const l2 = new Map();
+    for (const d of triples) { const k = d.t + "\u0000" + d.m + "\u0000" + d.s; l2.set(k, (l2.get(k) || 0) + d.w); }
+    const links2 = [...l2.entries()].map(([k, w]) => { const [t, m, s] = k.split("\u0000"); return { t, m, s, w }; });
+
+    const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H + 24}`, role: "img", "aria-label": "Sankey diagram from school to topic to method" });
+    const gLinks = svgEl("g", {}, svg), gNodes = svgEl("g", {}, svg);
+    const ribbon = (x0, y0, x1, y1, h) => { const xm = (x0 + x1) / 2;
+      return `M${x0} ${y0}C${xm} ${y0} ${xm} ${y1} ${x1} ${y1}L${x1} ${y1 + h}C${xm} ${y1 + h} ${xm} ${y0 + h} ${x0} ${y0 + h}Z`; };
+    const allLinks = [];
+    function addLink(a, b, w, s, label) {
+      const h = w * scale; if (h < 0.15) return;
+      const path = svgEl("path", { d: ribbon(a.x + nodeW, a.outY, b.x, b.inY, h), fill: schoolColor(s), "fill-opacity": 0.42, class: "link" }, gLinks);
+      a.outY += h; b.inY += h;
+      const rec = { path, s, a, b, w };
+      allLinks.push(rec);
+      path.addEventListener("mousemove", e => { highlight(l => l === rec); X.tip(`<b>${esc(label)}</b><br>About ${fmt(w)} poster${Math.round(w) === 1 ? "" : "s"}<br><span class="muted">${esc(SHORT[s] || s)}</span>`, e); });
+      path.addEventListener("mouseleave", () => { highlight(null); X.tip(null); });
+    }
+    for (const l of links1) addLink(nodes["0:" + l.s], nodes["1:" + l.t], l.w, l.s, `${SHORT[l.s] || l.s} → ${l.t}`);
+    // order stage-2 ribbons at each topic by method, then school; and at each method by topic, then school
+    const byTopicOut = links2.slice().sort((a, b) => idx(1, a.t) - idx(1, b.t) || idx(2, a.m) - idx(2, b.m) || sIdx(a.s) - sIdx(b.s));
+    const inOrder = new Map(links2.slice().sort((a, b) => idx(2, a.m) - idx(2, b.m) || idx(1, a.t) - idx(1, b.t) || sIdx(a.s) - sIdx(b.s)).map((l, i) => [l, i]));
+    // precompute the y where each stage-2 link enters its method node
+    const inY = new Map();
+    const cursor = {};
+    for (const l of [...inOrder.keys()]) { const n = nodes["2:" + l.m]; cursor[l.m] = cursor[l.m] ?? n.y; inY.set(l, cursor[l.m]); cursor[l.m] += l.w * scale; }
+    for (const l of byTopicOut) {
+      const a = nodes["1:" + l.t], b = nodes["2:" + l.m];
+      const h = l.w * scale; if (h < 0.15) { a.outY += h; continue; }
+      const path = svgEl("path", { d: ribbon(a.x + nodeW, a.outY, b.x, inY.get(l), h), fill: schoolColor(l.s), "fill-opacity": 0.42, class: "link" }, gLinks);
+      a.outY += h;
+      const rec = { path, s: l.s, a, b, w: l.w };
+      allLinks.push(rec);
+      path.addEventListener("mousemove", e => { highlight(r => r === rec); X.tip(`<b>${esc(l.t)} → ${esc(l.m)}</b><br>About ${fmt(l.w)} poster${Math.round(l.w) === 1 ? "" : "s"}<br><span class="muted">${esc(SHORT[l.s] || l.s)}</span>`, e); });
+      path.addEventListener("mouseleave", () => { highlight(null); X.tip(null); });
+    }
+    function highlight(pred) {
+      for (const r of allLinks) r.path.setAttribute("fill-opacity", pred == null ? 0.42 : pred(r) ? 0.78 : 0.08);
+    }
+    // nodes and labels
+    const params = ["school", "topic", "method"];
+    for (const n of Object.values(nodes)) {
+      const rect = svgEl("rect", { x: n.x, y: n.y, width: nodeW, height: Math.max(1, n.h), rx: 2, fill: n.ci === 0 ? schoolColor(n.v) : "#17324d", class: "node", tabindex: 0, role: "link",
+        "aria-label": `${n.v}, about ${fmt(n.n)} posters` }, gNodes);
+      const left = n.ci === 0, mid = n.ci === 1;
+      const tx = left ? n.x - 8 : n.x + nodeW + 6;
+      const t = svgEl("text", { x: tx, y: n.y + n.h / 2 + 4, "text-anchor": left ? "end" : "start" }, gNodes);
+      const name = n.ci === 0 ? (SHORT[n.v] || n.v) : n.v;
+      t.innerHTML = `${esc(name)} <tspan class="n">${fmt(n.n)}</tspan>`;
+      if (mid && n.h < 9) t.setAttribute("font-size", "11");
+      const hl = () => highlight(r => n.ci === 0 ? r.s === n.v : (r.a === n || r.b === n));
+      const go = () => { if (!tail(n.v)) location.href = searchUrl({ [params[n.ci]]: n.v }); };
+      for (const el of [rect, t]) {
+        el.addEventListener("mouseenter", hl); el.addEventListener("mouseleave", () => highlight(null));
+        el.addEventListener("click", go);
+      }
+      rect.addEventListener("focus", hl); rect.addEventListener("blur", () => highlight(null));
+      rect.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+    }
+    ["School", "Topic", "Method"].forEach((h, i) => {
+      const t = svgEl("text", { x: i === 0 ? xs[0] + nodeW : i === 1 ? xs[1] : xs[2], y: 14, class: "col", "text-anchor": i === 0 ? "end" : "start" }, svg);
+      t.textContent = h;
+    });
+    document.getElementById("chart").replaceChildren(svg);
+    document.getElementById("legend").innerHTML = cols[0].map(d => `<li><span class="swatch" style="background:${schoolColor(d.v)}"></span>${esc(SHORT[d.v] || d.v)}</li>`).join("");
+    document.getElementById("foot").textContent = `${fmt(posters)} posters. Smaller schools are grouped as Other schools.`;
+    window.__triples = triples;
+    if (!document.getElementById("table").hidden) document.getElementById("table").innerHTML = table();
+  }
+
+  function table() {
+    const rows = (window.__triples || []).slice().sort((a, b) => b.w - a.w).slice(0, 150);
+    return `<table class="data"><caption class="visually-hidden">Posters by school, topic and method</caption>
+      <thead><tr><th>School</th><th>Topic</th><th>Method</th><th class="n">Posters</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td>${esc(SHORT[r.s] || r.s)}</td><td>${esc(r.t)}</td><td>${esc(r.m)}</td><td class="n">${r.w.toFixed(1)}</td></tr>`).join("")}</tbody></table>
+      <p class="chart-foot">The 150 largest combinations. Fractions come from splitting posters that have several topics or methods.</p>`;
+  }
+
+  document.getElementById("years").onchange = e => { st.years = e.target.value; render(); };
+  document.getElementById("hideSas").onchange = e => { st.hideSas = e.target.checked; render(); };
+  X.tableToggle(document.getElementById("tableBtn"), document.getElementById("chart"), document.getElementById("table"), table);
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poster – ExpoExplorer (mockup)</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  .detail { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); gap: 2.5rem; align-items: start; }
+  .back { display: inline-block; margin-bottom: 1rem; font-size: var(--s-13); }
+  .preview { background: var(--land); border-radius: var(--radius-m); padding: 1rem; }
+  .preview img { width: 100%; height: auto; margin: 0 auto; border-radius: 2px; box-shadow: 0 1px 0 var(--rule); }
+  .side h1 { font: 600 var(--s-34)/1.08 var(--cond); margin: 0 0 0.75rem; }
+  .side .when { color: var(--ink-2); margin: 0 0 1rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0 1.5rem; }
+  dl.facts { display: grid; grid-template-columns: 7.5rem 1fr; gap: 0.6rem 1rem; margin: 0; padding: 1rem 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  dl.facts dt { color: var(--ink-2); font-size: var(--s-13); padding-top: 0.15rem; }
+  dl.facts dd { margin: 0; }
+  .note { font-size: var(--s-12); color: var(--ink-2); margin-top: 0.4rem; }
+  #miniMap { height: 260px; margin-top: 0.5rem; }
+  .places-h { font: 600 var(--s-18)/1.2 var(--cond); margin: 1.5rem 0 0.25rem; }
+  .similar { margin-top: 3rem; border-top: 1.5px solid var(--ink); padding-top: 0.75rem; }
+  .similar h2 { font: 600 var(--s-24)/1.1 var(--cond); margin: 0 0 1rem; }
+  .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1.25rem; list-style: none; margin: 0; padding: 0; }
+  .row a { text-decoration: none; color: inherit; }
+  .row .img { aspect-ratio: 4/3; background: var(--land); border-radius: var(--radius-s); overflow: hidden; }
+  .row img { width: 100%; height: 100%; object-fit: contain; }
+  .row h3 { font-size: var(--s-13); font-weight: 600; line-height: 1.3; margin: 0.45rem 0 0; }
+  .row .why { font-size: var(--s-12); color: var(--ink-2); margin: 0.15rem 0 0; }
+  @media (max-width: 900px) { .detail { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main class="page" id="main"></main>
+<script src="data.js"></script>
+<script src="countries.js"></script>
+<script src="common.js"></script>
+<script src="map.js"></script>
+<script>
+(function () {
+  const { E, byId, esc, searchUrl, semYear, shortCourse, WINNER_ICON, fmt } = X;
+  X.header("search");
+  const id = new URLSearchParams(location.search).get("id");
+  const p = byId.get(id) || E.posters.find(q => q.win && q.pl.length > 1) || E.posters[0];
+  document.title = p.t + " – ExpoExplorer (mockup)";
+  const tagLinks = (vals, param) => `<ul class="tags">${vals.map(v => `<li><a class="tag" href="${searchUrl({ [param]: v })}">${esc(v)}</a></li>`).join("")}</ul>`;
+  const places = p.pl.map(g => ({ gid: g, ...E.places[g] })).filter(x => x.name);
+
+  // Similar: share the most topics and methods, prefer nearby years.
+  const sim = E.posters.filter(q => q.id !== p.id).map(q => {
+    const t = q.top.filter(x => p.top.includes(x)), m = q.met.filter(x => p.met.includes(x)), pl = q.pl.filter(x => p.pl.includes(x));
+    return { q, score: t.length * 2 + m.length * 2 + pl.length * 3 - Math.abs(+q.y.slice(0, 4) - +p.y.slice(0, 4)) * 0.1, t, m, pl };
+  }).sort((a, b) => b.score - a.score).slice(0, 5);
+
+  document.getElementById("main").innerHTML = `
+    <a class="back" href="javascript:history.length > 1 ? history.back() : location.assign('index.html')">Back to results</a>
+    <div class="detail">
+      <div class="preview"><img src="${esc(p.pv)}" alt="Poster: ${esc(p.t)}"></div>
+      <div class="side">
+        ${p.win ? `<p class="winner" style="margin:0 0 0.5rem">${WINNER_ICON} Expo winner</p>` : ""}
+        <h1>${esc(p.t)}</h1>
+        <p class="when">${esc(semYear(p))}${p.crs ? `, <a href="${searchUrl({ course: p.crs })}">${esc(shortCourse(p.crs))}</a>` : ""}</p>
+        <div class="actions">
+          ${p.pdf ? `<a class="btn primary" href="${esc(p.pdf)}">Open poster PDF</a>` : ""}
+          ${p.url ? `<a class="btn" href="${esc(p.url)}">Visit web project</a>` : ""}
+          <button class="btn" type="button" id="copyLink">Copy link</button>
+        </div>
+        <dl class="facts">
+          <dt>Students</dt><dd>Student names appear here<div class="note">Left out of the mockup data on purpose.</div></dd>
+          ${p.sch.length ? `<dt>School</dt><dd>${p.sch.map(esc).join("; ")}</dd>` : ""}
+          ${p.dep.length ? `<dt>Department</dt><dd>${p.dep.map(esc).join("; ")}</dd>` : ""}
+          ${p.deg.length ? `<dt>Degree</dt><dd>${p.deg.map(esc).join("; ")}</dd>` : ""}
+          ${p.top.length ? `<dt>Topics</dt><dd>${tagLinks(p.top, "topic")}</dd>` : ""}
+          ${p.sub.length ? `<dt>Subtopics</dt><dd>${tagLinks(p.sub, "subtopic")}</dd>` : ""}
+          ${p.met.length ? `<dt>Methods</dt><dd>${tagLinks(p.met, "method")}</dd>` : ""}
+        </dl>
+        ${places.length ? `<h2 class="places-h">Where</h2>
+          <p style="margin:0;font-size:var(--s-13)">${places.map(x => `<a href="${searchUrl({ place: x.gid })}">${esc(x.name)}</a>`).join(", ")}</p>
+          <div id="miniMap"></div>` : ""}
+      </div>
+    </div>
+    <section class="similar" aria-labelledby="simH">
+      <h2 id="simH">Posters on similar subjects</h2>
+      <ul class="row">${sim.map(s => `<li><a href="poster.html?id=${s.q.id}">
+        <div class="img"><img loading="lazy" src="${esc(s.q.th)}" alt=""></div>
+        <h3>${esc(s.q.t)}</h3>
+        <p class="why">${esc(s.q.y)}. Shares ${[...s.pl.map(g => E.places[g].name), ...s.t, ...s.m].slice(0, 2).map(esc).join(" and ")}</p></a></li>`).join("")}</ul>
+    </section>`;
+
+  document.getElementById("copyLink").onclick = e => { navigator.clipboard && navigator.clipboard.writeText(location.href); e.target.textContent = "Link copied"; };
+  if (places.length) {
+    const m = new MapKit.TileMap(document.getElementById("miniMap"), { maxFit: 11 });
+    m.setData([p]);
+    const drawable = places.filter(x => x.prec !== "region");
+    const bb = (drawable.length ? drawable : places).reduce((a, x) => [Math.min(a[0], x.bbox[0]), Math.min(a[1], x.bbox[1]), Math.max(a[2], x.bbox[2]), Math.max(a[3], x.bbox[3])], [180, 90, -180, -90]);
+    requestAnimationFrame(() => m.fit(bb));
+  }
+})();
+</script>
+</body>
+</html>

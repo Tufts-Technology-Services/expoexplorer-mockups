@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compare candidates – ExpoExplorer (mockup)</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  .cands { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border-top: 1.5px solid var(--ink); }
+  .cand { display: grid; grid-template-columns: 220px 1fr 1fr; gap: 1.5rem; padding: 1.25rem 0; border-bottom: 1px solid var(--rule); }
+  .cand h2 { font: 600 var(--s-24)/1.1 var(--cond); margin: 0 0 0.35rem; }
+  .cand h2 a { color: var(--ink); text-decoration: none; }
+  .cand h2 a:hover { text-decoration: underline; }
+  .cand .q { color: var(--ink-2); margin: 0; }
+  .cand h3 { font-size: var(--s-13); font-weight: 600; margin: 0 0 0.25rem; color: var(--ink-2); }
+  .cand ul { margin: 0; padding-left: 1.1rem; font-size: var(--s-13); }
+  .status { display: inline-block; font-size: var(--s-12); padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--accent-wash); margin-top: 0.5rem; }
+  .status.req { background: #fdebd9; }
+  @media (max-width: 860px) { .cand { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="page-head">
+    <h1>Visualization candidates</h1>
+    <p>Working mockups built with the live Expo data (3,183 posters, downloaded 1 December 2026). Each one links into the search page with matching filters. We'll keep the ones that earn their place and delete the rest.</p>
+  </div>
+  <ul class="cands">
+    <li class="cand">
+      <div><h2><a href="index.html">Search</a></h2><p class="q">Find posters by topic, method, place, school or year.</p><span class="status req">Landing page</span></div>
+      <div><h3>What to look at</h3><ul><li>The world map at the top fades places that the current search leaves out.</li><li>Drag across the year bars to choose a range.</li><li>Facet counts update as you filter. Options within one filter combine with OR.</li><li>Use the Map view for the current results.</li></ul></div>
+      <div><h3>Open questions</h3><ul><li>Should the full-width map at the top stay on every visit, or shrink once someone searches?</li><li>Are 24 posters per page about right?</li></ul></div>
+    </li>
+    <li class="cand">
+      <div><h2><a href="map.html">Map</a></h2><p class="q">Where do Tufts students map?</p><span class="status req">Geographic, required</span></div>
+      <div><h3>What to look at</h3><ul><li>Try World, then Greater Boston. 537 posters touch Greater Boston.</li><li>Press play to step through the years.</li><li>Countries are shaded; cities and sites are filled circles; states and provinces are rings.</li></ul></div>
+      <div><h3>Open questions</h3><ul><li>The real version would use MapLibre with smooth zoom and state outlines. Is the shaded country layer useful, or does it compete with the circles?</li></ul></div>
+    </li>
+    <li class="cand">
+      <div><h2><a href="trends.html">Trends</a></h2><p class="q">How has the Expo changed?</p><span class="status">Candidate</span></div>
+      <div><h3>What to look at</h3><ul><li>One small chart per topic or method, all on the same scale and sorted by how much each has grown.</li><li>Pointing at one chart shows the same year in every chart.</li></ul></div>
+      <div><h3>Open questions</h3><ul><li>This replaces the streamgraph in the plan; 21 stacked bands were unreadable. Agree?</li></ul></div>
+    </li>
+    <li class="cand">
+      <div><h2><a href="flows.html">Flows</a></h2><p class="q">Which schools bring which subjects, and which methods do they use?</p><span class="status">Candidate</span></div>
+      <div><h3>What to look at</h3><ul><li>Point at a school on the left to follow it through to methods.</li><li>Hide Arts and Sciences to see the smaller schools.</li><li>Compare 2006–2016 with the last five years.</li></ul></div>
+      <div><h3>Open questions</h3><ul><li>Is the three-column version too busy? A two-column version (school to topic) is simpler.</li></ul></div>
+    </li>
+    <li class="cand">
+      <div><h2><a href="matrix.html">Topics and methods</a></h2><p class="q">Which methods go with which topics?</p><span class="status">Candidate</span></div>
+      <div><h3>What to look at</h3><ul><li>"More or less than expected" shows the characteristic pairings, such as Hydro Analysis with Water.</li><li>Switch to "Number of posters" for raw counts.</li></ul></div>
+      <div><h3>Open questions</h3><ul><li>Is "more or less than expected" clear enough for a general audience, or should counts be the default?</li></ul></div>
+    </li>
+    <li class="cand">
+      <div><h2><a href="poster.html">Poster page</a></h2><p class="q">One poster, with its places and similar posters.</p><span class="status req">Required</span></div>
+      <div><h3>What to look at</h3><ul><li>Every topic, method and place is a link into search.</li><li>Similar posters share topics, methods or places.</li></ul></div>
+      <div><h3>Open questions</h3><ul><li>Student names aren't in the mockup data; the real page will list them.</li></ul></div>
+    </li>
+  </ul>
+  <p style="font-size:var(--s-13);color:var(--ink-2);margin-top:1.5rem">The mockups use plain JavaScript and SVG so they open straight from disk. The real app will be Vue with Tailwind, MapLibre and Observable Plot, reading from Solr. Map tiles and poster images load from the internet.</p>
+</main>
+<script src="data.js"></script>
+<script src="common.js"></script>
+<script>X.header("");</script>
+</body>
+</html>
