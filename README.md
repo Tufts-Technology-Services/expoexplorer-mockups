@@ -3,21 +3,17 @@
 Working mockups for the new ExpoExplorer, the site for browsing posters from the Tufts Student GIS
 Expo. They're for discussion: nothing here is the finished site.
 
-**Who can see it:** this site is private. Sign in to GitHub with an account in the
-Tufts-Technology-Services organization to view it. If a link asks you to sign in or shows a 404,
-ask the ExpoExplorer team for access.
-
-**Start here:** [lab.html](https://fuzzy-journey-y9q5y7o.pages.github.io/lab.html)
+**Start here:** [lab.html](https://tufts-technology-services.github.io/expoexplorer-mockups/lab.html)
 lists each mockup, what to look at, and the questions we'd like your view on.
 
 | Page | What it's for |
 |---|---|
-| [Search](https://fuzzy-journey-y9q5y7o.pages.github.io/) | The new landing page: find posters by topic, method, place, school or year |
-| [Poster page](https://fuzzy-journey-y9q5y7o.pages.github.io/poster.html) | One poster, with its places and similar posters |
-| [Map](https://fuzzy-journey-y9q5y7o.pages.github.io/map.html) | Where Tufts students map, year by year |
-| [Trends](https://fuzzy-journey-y9q5y7o.pages.github.io/trends.html) | How the mix of topics and methods has changed |
-| [Flows](https://fuzzy-journey-y9q5y7o.pages.github.io/flows.html) | Which schools bring which subjects, and which methods they use (candidate) |
-| [Topics and methods](https://fuzzy-journey-y9q5y7o.pages.github.io/matrix.html) | Which methods go with which topics (candidate) |
+| [Search](https://tufts-technology-services.github.io/expoexplorer-mockups/) | The new landing page: find posters by topic, method, place, school or year |
+| [Poster page](https://tufts-technology-services.github.io/expoexplorer-mockups/poster.html) | One poster, with its places and similar posters |
+| [Map](https://tufts-technology-services.github.io/expoexplorer-mockups/map.html) | Where Tufts students map, year by year |
+| [Trends](https://tufts-technology-services.github.io/expoexplorer-mockups/trends.html) | How the mix of topics and methods has changed |
+| [Flows](https://tufts-technology-services.github.io/expoexplorer-mockups/flows.html) | Which schools bring which subjects, and which methods they use (candidate) |
+| [Topics and methods](https://tufts-technology-services.github.io/expoexplorer-mockups/matrix.html) | Which methods go with which topics (candidate) |
 
 Flows and Topics and methods are alternatives. We'll probably keep only one of them.
 
